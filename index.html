@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de QR Code Universal — Gratuito e Instantâneo</title>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Biblioteca qr-code-styling para geração avançada (PNG, SVG, estilos e logo) -->
+    <script type="text/javascript" src="https://unpkg.com/qr-code-styling@1.6.0-rc.1/lib/qr-code-styling.js"></script>
+    
+    <!-- Ícones Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Padrão quadriculado sutil para visualizar transparência no preview */
+        .checkerboard-bg {
+            background-image: 
+                linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
+                linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+        .dark .checkerboard-bg {
+            background-image: 
+                linear-gradient(45deg, #1f2937 25%, transparent 25%), 
+                linear-gradient(-45deg, #1f2937 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #1f2937 75%), 
+                linear-gradient(-45deg, transparent 75%, #1f2937 75%);
+        }
+
+        /* Garante que o canvas/svg gerado pelo qr-code-styling seja responsivo dentro do container */
+        #qr-preview-container canvas,
+        #qr-preview-container svg {
+            max-width: 100% !important;
+            height: auto !important;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Ocultar barra de rolagem nas abas no mobile mantendo funcionalidade */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- Notificação Toast Flutuante (Substitui alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Cabeçalho -->
+    <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md shadow-brand-500/20">
+                    <i data-lucide="qr-code" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl tracking-tight leading-none">QR Studio <span class="text-brand-600 dark:text-brand-500">Livre</span></h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">Gerador 100% gratuito e privado no seu navegador</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                    Offline & Privado
+                </span>
+                
+                <!-- Botão Alternar Tema Claro/Escuro -->
+                <button id="theme-toggle" type="button" aria-label="Alternar tema" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors">
+                    <i data-lucide="moon" class="w-5 h-5 block dark:hidden text-slate-700"></i>
+                    <i data-lucide="sun" class="w-5 h-5 hidden dark:block text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- COLUNA ESQUERDA: Formulários e Personalização (7 colunas no desktop) -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <!-- Seletor de Tipo de QR Code (Abas Responsivas) -->
+                <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800">
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">1. Escolha o tipo de conteúdo</h2>
+                        
+                        <div id="tab-buttons" class="flex sm:grid sm:grid-cols-3 md:grid-cols-6 gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                            <button type="button" data-tab="url" class="tab-btn active flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="link" class="w-5 h-5"></i>
+                                <span>Link / URL</span>
+                            </button>
+                            <button type="button" data-tab="text" class="tab-btn flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="align-left" class="w-5 h-5"></i>
+                                <span>Texto</span>
+                            </button>
+                            <button type="button" data-tab="media" class="tab-btn flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="play-circle" class="w-5 h-5"></i>
+                                <span>Vídeo/Áudio</span>
+                            </button>
+                            <button type="button" data-tab="wifi" class="tab-btn flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="wifi" class="w-5 h-5"></i>
+                                <span>Wi-Fi</span>
+                            </button>
+                            <button type="button" data-tab="whatsapp" class="tab-btn flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="message-circle" class="w-5 h-5"></i>
+                                <span>WhatsApp</span>
+                            </button>
+                            <button type="button" data-tab="vcard" class="tab-btn flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-medium transition-all min-w-[84px] sm:min-w-0">
+                                <i data-lucide="contact" class="w-5 h-5"></i>
+                                <span>Contato</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Painéis de Formulário Dinâmicos -->
+                    <div class="p-5 sm:p-6">
+                        
+                        <!-- ABA 1: LINK / URL -->
+                        <div id="panel-url" class="tab-panel space-y-4">
+                            <div>
+                                <label for="input-url" class="block text-sm font-medium mb-1.5">Endereço do Site (URL)</label>
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                        <i data-lucide="globe" class="w-4 h-4"></i>
+                                    </span>
+                                    <input type="url" id="input-url" value="https://google.com" placeholder="https://seusite.com.br" class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                                </div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">O QR Code será atualizado instantaneamente enquanto você digita.</p>
+                            </div>
+                        </div>
+
+                        <!-- ABA 2: TEXTO LIVRE -->
+                        <div id="panel-text" class="tab-panel hidden space-y-4">
+                            <div>
+                                <label for="input-text" class="block text-sm font-medium mb-1.5">Mensagem ou Texto Livre</label>
+                                <textarea id="input-text" rows="4" placeholder="Digite qualquer mensagem, código, chave Pix copia e cola ou anotação..." class="w-full p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition"></textarea>
+                                <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                                    <span>Ideal para bilhetes, senhas ou textos curtos.</span>
+                                    <span id="text-counter">0 caracteres</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ABA 3: VÍDEO & MÚSICA -->
+                        <div id="panel-media" class="tab-panel hidden space-y-4">
+                            <div class="p-3.5 rounded-xl bg-brand-50 dark:bg-brand-950/40 border border-brand-100 dark:border-brand-900/60 text-xs text-brand-800 dark:text-brand-200 flex gap-3">
+                                <i data-lucide="info" class="w-5 h-5 shrink-0 text-brand-600 dark:text-brand-400"></i>
+                                <div>
+                                    <p class="font-semibold mb-0.5">Como funciona para Vídeo e Música?</p>
+                                    <p class="opacity-90">Cole o link de compartilhamento do <strong>YouTube, Spotify, SoundCloud, Vimeo, TikTok ou Google Drive</strong>. Ao apontar a câmera, o celular abre o aplicativo ou reprodutor diretamente.</p>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="input-media" class="block text-sm font-medium mb-1.5">Link do Vídeo ou Música</label>
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                                        <i data-lucide="music" class="w-4 h-4"></i>
+                                    </span>
+                                    <input type="url" id="input-media" placeholder="https://www.youtube.com/watch?v=... ou https://open.spotify.com/..." class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ABA 4: WI-FI -->
+                        <div id="panel-wifi" class="tab-panel hidden space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="wifi-ssid" class="block text-sm font-medium mb-1.5">Nome da Rede (SSID)</label>
+                                    <input type="text" id="wifi-ssid" placeholder="Ex: MinhaCasa_5G" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                </div>
+                                <div>
+                                    <label for="wifi-encryption" class="block text-sm font-medium mb-1.5">Segurança</label>
+                                    <select id="wifi-encryption" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                        <option value="WPA">WPA / WPA2 / WPA3 (Padrão)</option>
+                                        <option value="WEP">WEP</option>
+                                        <option value="nopass">Sem Senha (Aberta)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="wifi-password-group">
+                                <label for="wifi-password" class="block text-sm font-medium mb-1.5">Senha do Wi-Fi</label>
+                                <div class="relative">
+                                    <input type="password" id="wifi-password" placeholder="Digite a senha da rede" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                    <button type="button" id="toggle-wifi-pass" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ABA 5: WHATSAPP -->
+                        <div id="panel-whatsapp" class="tab-panel hidden space-y-4">
+                            <div>
+                                <label for="wa-phone" class="block text-sm font-medium mb-1.5">Número do WhatsApp (com DDI e DDD)</label>
+                                <input type="tel" id="wa-phone" placeholder="Ex: 5511999998888 (55 = Brasil)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Apenas números. Inclua o código do país (55 para Brasil) + DDD.</p>
+                            </div>
+                            <div>
+                                <label for="wa-message" class="block text-sm font-medium mb-1.5">Mensagem Inicial (Opcional)</label>
+                                <textarea id="wa-message" rows="3" placeholder="Olá! Vim pelo QR Code e gostaria de mais informações." class="w-full p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- ABA 6: CONTATO (vCard) -->
+                        <div id="panel-vcard" class="tab-panel hidden space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="vc-name" class="block text-sm font-medium mb-1.5">Nome Completo</label>
+                                    <input type="text" id="vc-name" placeholder="Ex: Maria Silva" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                </div>
+                                <div>
+                                    <label for="vc-phone" class="block text-sm font-medium mb-1.5">Telefone / Celular</label>
+                                    <input type="tel" id="vc-phone" placeholder="Ex: +55 11 98888-7777" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                </div>
+                                <div>
+                                    <label for="vc-email" class="block text-sm font-medium mb-1.5">E-mail</label>
+                                    <input type="email" id="vc-email" placeholder="maria@exemplo.com.br" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                </div>
+                                <div>
+                                    <label for="vc-org" class="block text-sm font-medium mb-1.5">Empresa / Cargo (Opcional)</label>
+                                    <input type="text" id="vc-org" placeholder="Empresa Ltda" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:ring-2 focus:ring-brand-500 outline-none transition">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <!-- Seção 2: Personalização Visual -->
+                <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-6">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">2. Personalização e Qualidade</h2>
+                        <button type="button" id="reset-style-btn" class="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            Restaurar padrão
+                        </button>
+                    </div>
+
+                    <!-- Cores -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                            <label for="color-fg" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Cor do QR Code</label>
+                            <div class="flex items-center gap-3">
+                                <input type="color" id="color-fg" value="#0f172a" class="w-10 h-10 rounded-lg cursor-pointer border-0 bg-transparent p-0">
+                                <span id="color-fg-hex" class="text-sm font-mono uppercase text-slate-600 dark:text-slate-300">#0F172A</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                            <div class="flex items-center justify-between mb-2">
+                                <label for="color-bg" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Cor de Fundo</label>
+                                <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none">
+                                    <input type="checkbox" id="bg-transparent" class="rounded text-brand-600 focus:ring-brand-500">
+                                    <span>Transparente</span>
+                                </label>
+                            </div>
+                            <div id="bg-color-picker-wrap" class="flex items-center gap-3 transition-opacity">
+                                <input type="color" id="color-bg" value="#ffffff" class="w-10 h-10 rounded-lg cursor-pointer border-0 bg-transparent p-0">
+                                <span id="color-bg-hex" class="text-sm font-mono uppercase text-slate-600 dark:text-slate-300">#FFFFFF</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Estilo dos Pontos, Resolução e Correção de Erro -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="dot-style" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Formato dos Pontos</label>
+                            <select id="dot-style" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                                <option value="square">Quadrado Clássico</option>
+                                <option value="rounded" selected>Arredondado Moderno</option>
+                                <option value="dots">Bolinhas (Pontos)</option>
+                                <option value="classy">Elegante</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="qr-size" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Resolução (Download)</label>
+                            <select id="qr-size" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                                <option value="256">256 x 256 px (Web)</option>
+                                <option value="512" selected>512 x 512 px (Padrão)</option>
+                                <option value="1024">1024 x 1024 px (Alta / Impressão)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="error-level" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Correção de Erro</label>
+                            <select id="error-level" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm focus:ring-2 focus:ring-brand-500 outline-none">
+                                <option value="L">Nível L (7% — Mais limpo)</option>
+                                <option value="M" selected>Nível M (15% — Equilibrado)</option>
+                                <option value="Q">Nível Q (25% — Alta leitura)</option>
+                                <option value="H">Nível H (30% — Ideal com Logo)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Logomarca Central Opcional -->
+                    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Logomarca no Centro (Opcional)</label>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label for="logo-upload" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 dark:hover:border-brand-500 bg-slate-50 dark:bg-slate-800/50 text-sm font-medium transition">
+                                <i data-lucide="image-plus" class="w-4 h-4 text-brand-600 dark:text-brand-400"></i>
+                                <span id="logo-file-name">Escolher imagem (PNG/JPG/SVG)</span>
+                                <input type="file" id="logo-upload" accept="image/*" class="hidden">
+                            </label>
+                            <button type="button" id="remove-logo-btn" class="hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 text-xs font-medium hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                Remover Logo
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- COLUNA DIREITA: Preview Fixo e Botões de Exportação (5 colunas no desktop) -->
+            <div class="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
+                <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg p-6 flex flex-col items-center text-center">
+                    <div class="w-full flex items-center justify-between mb-4">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pré-visualização ao vivo</span>
+                        <span id="active-type-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300">Link / URL</span>
+                    </div>
+
+                    <!-- Área de Renderização do QR Code -->
+                    <div class="w-full max-w-[290px] aspect-square rounded-2xl checkerboard-bg p-5 flex items-center justify-center border border-slate-200 dark:border-slate-800 my-2">
+                        <div id="qr-preview-container" class="w-full h-full flex items-center justify-center"></div>
+                    </div>
+
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 mb-6">
+                        Aponte a câmera do celular para testar antes de baixar.
+                    </p>
+
+                    <!-- Botões Principais de Download -->
+                    <div class="w-full grid grid-cols-2 gap-3 mb-3">
+                        <button type="button" id="download-png-btn" class="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-brand-600/20 transition">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            Baixar PNG
+                        </button>
+                        <button type="button" id="download-svg-btn" class="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 active:scale-[0.99] text-white font-semibold text-sm transition">
+                            <i data-lucide="file-code-2" class="w-4 h-4"></i>
+                            Baixar SVG
+                        </button>
+                    </div>
+
+                    <!-- Ações Rápidas: Copiar e Compartilhar -->
+                    <div class="w-full grid grid-cols-2 gap-3">
+                        <button type="button" id="copy-img-btn" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition">
+                            <i data-lucide="copy" class="w-4 h-4 text-slate-500"></i>
+                            Copiar Imagem
+                        </button>
+                        <button type="button" id="share-btn" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition">
+                            <i data-lucide="share-2" class="w-4 h-4 text-slate-500"></i>
+                            Compartilhar
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Aviso de Privacidade -->
+                <div class="p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-start gap-3">
+                    <i data-lucide="lock" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"></i>
+                    <p><strong>Privacidade Garantida:</strong> Seus links, senhas de Wi-Fi e contatos nunca saem do seu dispositivo. Todo o processamento é feito localmente no navegador.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="border-t border-slate-200 dark:border-slate-800 py-5 mt-8 text-center text-xs text-slate-500 dark:text-slate-400">
+        <div class="max-w-6xl mx-auto px-4">
+            QR Studio Livre — Gerador de QR Code Universal para PC, Tablet e Celular. Sem limites e sem cadastro.
+        </div>
+    </footer>
+
+    <!-- Lógica da Aplicação -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Inicializa os ícones Lucide
+            lucide.createIcons();
+
+            // Estado Global da Aplicação
+            const state = {
+                activeTab: 'url',
+                fgColor: '#0f172a',
+                bgColor: '#ffffff',
+                transparentBg: false,
+                dotStyle: 'rounded',
+                size: 512,
+                errorCorrection: 'M',
+                logoDataUrl: ''
+            };
+
+            // Nomes amigáveis para o badge de preview
+            const tabLabels = {
+                url: 'Link / URL',
+                text: 'Texto Livre',
+                media: 'Vídeo & Música',
+                wifi: 'Rede Wi-Fi',
+                whatsapp: 'WhatsApp',
+                vcard: 'Contato vCard'
+            };
+
+            // Inicialização da instância QRCodeStyling
+            const qrCode = new QRCodeStyling({
+                width: 260,
+                height: 260,
+                type: 'canvas',
+                data: 'https://google.com',
+                image: '',
+                dotsOptions: {
+                    color: state.fgColor,
+                    type: state.dotStyle
+                },
+                backgroundOptions: {
+                    color: state.bgColor
+                },
+                imageOptions: {
+                    crossOrigin: 'anonymous',
+                    margin: 6,
+                    imageSize: 0.35
+                },
+                qrOptions: {
+                    errorCorrectionLevel: state.errorCorrection
+                }
+            });
+
+            // Renderiza no container inicial
+            const previewContainer = document.getElementById('qr-preview-container');
+            qrCode.append(previewContainer);
+
+            // Função para exibir notificações Toast (substitui alert)
+            function showToast(message, type = 'success') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                
+                const colors = type === 'error' 
+                    ? 'bg-rose-600 text-white' 
+                    : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900';
+
+                toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+                toast.innerHTML = `
+                    <i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i>
+                    <span>${message}</span>
+                `;
+                
+                container.appendChild(toast);
+                lucide.createIcons({ root: toast });
+
+                requestAnimationFrame(() => {
+                    toast.classList.remove('translate-y-2', 'opacity-0');
+                });
+
+                setTimeout(() => {
+                    toast.classList.add('translate-y-2', 'opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3000);
+            }
+
+            // Função que monta a string de dados conforme a aba ativa
+            function buildQRData() {
+                switch (state.activeTab) {
+                    case 'url': {
+                        const val = document.getElementById('input-url').value.trim();
+                        return val || 'https://google.com';
+                    }
+                    case 'text': {
+                        const val = document.getElementById('input-text').value;
+                        document.getElementById('text-counter').textContent = `${val.length} caracteres`;
+                        return val.trim() || 'Digite seu texto acima';
+                    }
+                    case 'media': {
+                        const val = document.getElementById('input-media').value.trim();
+                        return val || 'https://www.youtube.com';
+                    }
+                    case 'wifi': {
+                        const ssid = document.getElementById('wifi-ssid').value.trim();
+                        const enc = document.getElementById('wifi-encryption').value;
+                        const pass = document.getElementById('wifi-password').value;
+                        
+                        // Escapa caracteres especiais exigidos pelo padrão Wi-Fi QR
+                        const escapeWifi = (str) => str.replace(/([\\;,:""])/g, '\\$1');
+                        const safeSsid = escapeWifi(ssid || 'MinhaRede');
+                        const safePass = enc === 'nopass' ? '' : escapeWifi(pass);
+                        
+                        return `WIFI:T:${enc};S:${safeSsid};P:${safePass};;`;
+                    }
+                    case 'whatsapp': {
+                        const rawPhone = document.getElementById('wa-phone').value.replace(/\D/g, '');
+                        const msg = document.getElementById('wa-message').value.trim();
+                        const phone = rawPhone || '5511999999999';
+                        const encodedMsg = msg ? `?text=${encodeURIComponent(msg)}` : '';
+                        return `https://wa.me/${phone}${encodedMsg}`;
+                    }
+                    case 'vcard': {
+                        const name = document.getElementById('vc-name').value.trim() || 'Contato Exemplo';
+                        const phone = document.getElementById('vc-phone').value.trim();
+                        const email = document.getElementById('vc-email').value.trim();
+                        const org = document.getElementById('vc-org').value.trim();
+
+                        let vcard = `BEGIN:VCARD\nVERSION:3.0\nN:${name};;;\nFN:${name}\n`;
+                        if (org) vcard += `ORG:${org}\n`;
+                        if (phone) vcard += `TEL;TYPE=CELL:${phone}\n`;
+                        if (email) vcard += `EMAIL:${email}\n`;
+                        vcard += `END:VCARD`;
+                        return vcard;
+                    }
+                    default:
+                        return 'https://google.com';
+                }
+            }
+
+            // Atualiza o QR Code em tempo real
+            function updateQRCode() {
+                const data = buildQRData();
+                const effectiveBg = state.transparentBg ? 'rgba(0,0,0,0)' : state.bgColor;
+
+                qrCode.update({
+                    data: data,
+                    image: state.logoDataUrl || '',
+                    dotsOptions: {
+                        color: state.fgColor,
+                        type: state.dotStyle
+                    },
+                    backgroundOptions: {
+                        color: effectiveBg
+                    },
+                    qrOptions: {
+                        errorCorrectionLevel: state.errorCorrection
+                    }
+                });
+            }
+
+            // Gerenciamento de Abas
+            const tabButtons = document.querySelectorAll('.tab-btn');
+            const tabPanels = document.querySelectorAll('.tab-panel');
+
+            function updateTabStyles() {
+                tabButtons.forEach(btn => {
+                    const isActive = btn.dataset.tab === state.activeTab;
+                    if (isActive) {
+                        btn.classList.add('border-brand-600', 'bg-brand-50', 'text-brand-700', 'dark:bg-brand-950/60', 'dark:text-brand-300', 'dark:border-brand-500');
+                        btn.classList.remove('border-slate-200', 'dark:border-slate-800', 'text-slate-600', 'dark:text-slate-400', 'hover:bg-slate-50', 'dark:hover:bg-slate-800/50');
+                    } else {
+                        btn.classList.remove('border-brand-600', 'bg-brand-50', 'text-brand-700', 'dark:bg-brand-950/60', 'dark:text-brand-300', 'dark:border-brand-500');
+                        btn.classList.add('border-slate-200', 'dark:border-slate-800', 'text-slate-600', 'dark:text-slate-400', 'hover:bg-slate-50', 'dark:hover:bg-slate-800/50');
+                    }
+                });
+
+                tabPanels.forEach(panel => {
+                    panel.classList.toggle('hidden', panel.id !== `panel-${state.activeTab}`);
+                });
+
+                document.getElementById('active-type-badge').textContent = tabLabels[state.activeTab];
+            }
+
+            tabButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.activeTab = btn.dataset.tab;
+                    updateTabStyles();
+                    updateQRCode();
+                });
+            });
+
+            // Inicializa estilo das abas
+            updateTabStyles();
+
+            // Escuta todos os inputs de formulário para atualização instantânea
+            const formInputs = [
+                'input-url', 'input-text', 'input-media',
+                'wifi-ssid', 'wifi-encryption', 'wifi-password',
+                'wa-phone', 'wa-message',
+                'vc-name', 'vc-phone', 'vc-email', 'vc-org'
+            ];
+
+            formInputs.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', updateQRCode);
+                    el.addEventListener('change', updateQRCode);
+                }
+            });
+
+            // Oculta campo de senha do Wi-Fi se selecionar "Sem Senha"
+            document.getElementById('wifi-encryption').addEventListener('change', (e) => {
+                const passGroup = document.getElementById('wifi-password-group');
+                passGroup.classList.toggle('hidden', e.target.value === 'nopass');
+            });
+
+            // Mostrar/Ocultar senha do Wi-Fi
+            document.getElementById('toggle-wifi-pass').addEventListener('click', () => {
+                const passInput = document.getElementById('wifi-password');
+                passInput.type = passInput.type === 'password' ? 'text' : 'password';
+            });
+
+            // Controles de Personalização Visual
+            const fgInput = document.getElementById('color-fg');
+            const bgInput = document.getElementById('color-bg');
+            const bgTransparentCheck = document.getElementById('bg-transparent');
+
+            fgInput.addEventListener('input', (e) => {
+                state.fgColor = e.target.value;
+                document.getElementById('color-fg-hex').textContent = state.fgColor;
+                updateQRCode();
+            });
+
+            bgInput.addEventListener('input', (e) => {
+                state.bgColor = e.target.value;
+                document.getElementById('color-bg-hex').textContent = state.bgColor;
+                updateQRCode();
+            });
+
+            bgTransparentCheck.addEventListener('change', (e) => {
+                state.transparentBg = e.target.checked;
+                const pickerWrap = document.getElementById('bg-color-picker-wrap');
+                pickerWrap.classList.toggle('opacity-40', state.transparentBg);
+                pickerWrap.classList.toggle('pointer-events-none', state.transparentBg);
+                updateQRCode();
+            });
+
+            document.getElementById('dot-style').addEventListener('change', (e) => {
+                state.dotStyle = e.target.value;
+                updateQRCode();
+            });
+
+            document.getElementById('qr-size').addEventListener('change', (e) => {
+                state.size = parseInt(e.target.value, 10);
+            });
+
+            document.getElementById('error-level').addEventListener('change', (e) => {
+                state.errorCorrection = e.target.value;
+                updateQRCode();
+            });
+
+            // Upload de Logomarca Central
+            const logoUpload = document.getElementById('logo-upload');
+            const removeLogoBtn = document.getElementById('remove-logo-btn');
+            const logoFileName = document.getElementById('logo-file-name');
+
+            logoUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    state.logoDataUrl = event.target.result;
+                    logoFileName.textContent = file.name.length > 22 ? file.name.slice(0, 20) + '...' : file.name;
+                    removeLogoBtn.classList.remove('hidden');
+                    
+                    // Aumenta automaticamente a correção de erro para H para garantir leitura com logo
+                    state.errorCorrection = 'H';
+                    document.getElementById('error-level').value = 'H';
+                    
+                    updateQRCode();
+                    showToast('Logomarca adicionada ao centro!');
+                };
+                reader.readAsDataURL(file);
+            });
+
+            removeLogoBtn.addEventListener('click', () => {
+                state.logoDataUrl = '';
+                logoUpload.value = '';
+                logoFileName.textContent = 'Escolher imagem (PNG/JPG/SVG)';
+                removeLogoBtn.classList.add('hidden');
+                updateQRCode();
+            });
+
+            // Restaurar Padrões de Estilo
+            document.getElementById('reset-style-btn').addEventListener('click', () => {
+                state.fgColor = '#0f172a';
+                state.bgColor = '#ffffff';
+                state.transparentBg = false;
+                state.dotStyle = 'rounded';
+                state.size = 512;
+                state.errorCorrection = 'M';
+                state.logoDataUrl = '';
+
+                fgInput.value = state.fgColor;
+                document.getElementById('color-fg-hex').textContent = state.fgColor;
+                bgInput.value = state.bgColor;
+                document.getElementById('color-bg-hex').textContent = state.bgColor;
+                bgTransparentCheck.checked = false;
+                document.getElementById('bg-color-picker-wrap').classList.remove('opacity-40', 'pointer-events-none');
+                document.getElementById('dot-style').value = state.dotStyle;
+                document.getElementById('qr-size').value = '512';
+                document.getElementById('error-level').value = state.errorCorrection;
+                logoUpload.value = '';
+                logoFileName.textContent = 'Escolher imagem (PNG/JPG/SVG)';
+                removeLogoBtn.classList.add('hidden');
+
+                updateQRCode();
+                showToast('Estilo restaurado para o padrão.');
+            });
+
+            // Função Auxiliar: Cria uma instância temporária na resolução escolhida para exportar em alta qualidade
+            function createExportQRInstance() {
+                const effectiveBg = state.transparentBg ? 'rgba(0,0,0,0)' : state.bgColor;
+                return new QRCodeStyling({
+                    width: state.size,
+                    height: state.size,
+                    data: buildQRData(),
+                    image: state.logoDataUrl || '',
+                    dotsOptions: {
+                        color: state.fgColor,
+                        type: state.dotStyle
+                    },
+                    backgroundOptions: {
+                        color: effectiveBg
+                    },
+                    imageOptions: {
+                        crossOrigin: 'anonymous',
+                        margin: Math.round(state.size * 0.02),
+                        imageSize: 0.35
+                    },
+                    qrOptions: {
+                        errorCorrectionLevel: state.errorCorrection
+                    }
+                });
+            }
+
+            // Botão Download PNG
+            document.getElementById('download-png-btn').addEventListener('click', async () => {
+                try {
+                    const exportQR = createExportQRInstance();
+                    await exportQR.download({
+                        name: `qrcode-${state.activeTab}-${Date.now()}`,
+                        extension: 'png'
+                    });
+                    showToast(`Imagem PNG (${state.size}x${state.size}px) salva!`);
+                } catch (err) {
+                    showToast('Erro ao gerar o arquivo PNG.', 'error');
+                }
+            });
+
+            // Botão Download SVG
+            document.getElementById('download-svg-btn').addEventListener('click', async () => {
+                try {
+                    const exportQR = createExportQRInstance();
+                    await exportQR.download({
+                        name: `qrcode-${state.activeTab}-${Date.now()}`,
+                        extension: 'svg'
+                    });
+                    showToast('Arquivo vetorial SVG baixado!');
+                } catch (err) {
+                    showToast('Erro ao gerar o arquivo SVG.', 'error');
+                }
+            });
+
+            // Botão Copiar Imagem para Área de Transferência
+            document.getElementById('copy-img-btn').addEventListener('click', async () => {
+                try {
+                    const exportQR = createExportQRInstance();
+                    const blob = await exportQR.getRawData('png');
+                    if (!blob) throw new Error('Falha ao gerar imagem');
+
+                    await navigator.clipboard.write([
+                        new ClipboardItem({ 'image/png': blob })
+                    ]);
+                    showToast('QR Code copiado! Cole (Ctrl+V) onde desejar.');
+                } catch (err) {
+                    showToast('Seu navegador bloqueou a cópia direta. Use o botão Baixar PNG.', 'error');
+                }
+            });
+
+            // Botão Compartilhar (Web Share API para Celular/Tablet)
+            document.getElementById('share-btn').addEventListener('click', async () => {
+                try {
+                    const exportQR = createExportQRInstance();
+                    const blob = await exportQR.getRawData('png');
+                    const file = new File([blob], `qrcode-${state.activeTab}.png`, { type: 'image/png' });
+
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                            title: 'Meu QR Code',
+                            text: 'QR Code gerado gratuitamente pelo QR Studio Livre',
+                            files: [file]
+                        });
+                    } else {
+                        // Fallback caso o navegador desktop não suporte envio de arquivos via Share API
+                        await exportQR.download({ name: `qrcode-${state.activeTab}`, extension: 'png' });
+                        showToast('Compartilhamento nativo indisponível neste dispositivo. Imagem baixada!');
+                    }
+                } catch (err) {
+                    if (err.name !== 'AbortError') {
+                        showToast('Não foi possível compartilhar agora.', 'error');
+                    }
+                }
+            });
+
+            // Alternância de Tema Claro / Escuro
+            const themeToggle = document.getElementById('theme-toggle');
+            const htmlEl = document.documentElement;
+
+            // Verifica preferência salva ou do sistema
+            if (localStorage.getItem('qr-theme') === 'dark' || 
+               (!localStorage.getItem('qr-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                htmlEl.classList.add('dark');
+            }
+
+            themeToggle.addEventListener('click', () => {
+                htmlEl.classList.toggle('dark');
+                localStorage.setItem('qr-theme', htmlEl.classList.contains('dark') ? 'dark' : 'light');
+            });
+        });
+    </script>
+</body>
+</html>
